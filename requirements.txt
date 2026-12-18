@@ -2,3 +2,6 @@ google-generativeai==0.8.3
 streamlit
 pillow
 pypdf2
+pandas
+python-docx
+reportlab
