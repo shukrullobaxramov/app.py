@@ -37,36 +37,54 @@ if not check_password():
     st.stop()
 
 # --- ASOSIY DASTUR ---
-# API Sozlamasi (AVTOMATIK MODEL QIDIRUVCHI VARIANT)
+# API Sozlamasi (TTS, audio va boshqa nomos modellarni filtrlaydigan variant)
 if "GEMINI_API_KEY" in st.secrets:
     try:
         genai.configure(api_key=st.secrets["GEMINI_API_KEY"])
-        
-        # Mavjud modellarni tekshirish va ishlaydiganini topish
-        available_models = [m.name for m in genai.list_models() if 'generateContent' in m.supported_generation_methods]
-        
-        # Eng yaxshi modellarni ketma-ketlikda qidiramiz
-        target_models = ['models/gemini-1.5-flash', 'models/gemini-1.5-pro', 'models/gemini-pro']
-        
-        selected_model_name = None
-        for target in target_models:
-            if target in available_models:
-                selected_model_name = target
-                break
-        
+
+        # Faqat matn va rasmni tushuna oladigan modellarni olamiz
+        available_models = [
+            m.name for m in genai.list_models()
+            if "generateContent" in getattr(m, "supported_generation_methods", [])
+            and not any(bad in m.name.lower() for bad in ["tts", "audio", "imagen", "veo", "embedding"])
+        ]
+
+        # Eng yaxshi multimodal modellarni ketma-ketlikda qidiramiz
+        target_models = [
+            "models/gemini-2.5-flash",
+            "models/gemini-2.5-pro",
+            "models/gemini-2.0-flash",
+            "models/gemini-1.5-flash",
+            "models/gemini-1.5-pro",
+        ]
+
+        selected_model_name = next((t for t in target_models if t in available_models), None)
         if not selected_model_name:
-            # Agar yuqoridagilar topilmasa, ro'yxatdagi birinchi modelni olamiz
-            selected_model_name = available_models[0] if available_models else 'gemini-pro'
+            selected_model_name = available_models[0] if available_models else "models/gemini-2.5-flash"
 
         model = genai.GenerativeModel(selected_model_name)
-        # st.info(f"Ishlatilayotgan model: {selected_model_name}") # Bu qatorni test uchun ochishingiz mumkin
-        
+        # Test uchun qaysi model ishlayotganini ko'rish kerak bo'lsa, pastdagi qatorni oching:
+        # st.caption(f"Ishlatilayotgan model: {selected_model_name}")
+
     except Exception as e:
         st.error(f"API ulanishda xato: {e}")
         st.stop()
 else:
     st.error("Secrets bo'limida API kalit topilmadi!")
     st.stop()
+
+
+# Fayldan (PDF yoki rasm) ma'lumot ajratib oluvchi funksiya
+def extract_file_content(uploaded_file, label):
+    if uploaded_file is None:
+        return []
+    raw_bytes = uploaded_file.getvalue()
+    if uploaded_file.type == "application/pdf":
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        text = "\n".join([(p.extract_text() or "") for p in reader.pages]).strip()
+        return [f"{label} (PDF matn): {text}"] if text else []
+    img = Image.open(io.BytesIO(raw_bytes))
+    return [f"{label} (rasm):", img]
 
 
 # Sidebar Menyu (Lotincha)
@@ -101,7 +119,7 @@ if menu == "Javob xati yozish":
         st.markdown("---")
         col1, col2 = st.columns(2)
         with col1:
-            rahbar = st.selectbox("👤 Mas'ul rahbarn tanlang:", positions)
+            rahbar = st.selectbox("👤 Mas'ul rahbarni tanlang:", positions)
             ilova = st.file_uploader("📎 Ilova (ixtiyoriy):", type=['png', 'jpg', 'jpeg', 'pdf'])
         with col2:
             izoh = st.text_area("✍️ Qo'shimcha ko'rsatma:", placeholder="Masalan: Arizani qanoatlantirish haqida...", height=120)
@@ -109,14 +127,15 @@ if menu == "Javob xati yozish":
         if st.button("🚀 HUJJATNI TAYYORLASH"):
             with st.spinner("⏳ AI tahlil qilmoqda..."):
                 try:
-                    prompt = f"Siz {rahbar}siz. '{hujjat_turi}' tayyorlang. Faqat lotin alifbosida, rasmiy uslubda bo'lsin. Mahalla nomini o'zingizdan qo'shmang."
+                    prompt = (
+                        f"Siz {rahbar}siz. '{hujjat_turi}' tayyorlang. "
+                        "Faqat lotin alifbosida, rasmiy uslubda bo'lsin. Mahalla nomini o'zingizdan qo'shmang."
+                    )
                     content = [prompt]
-                    if murojaat.type == "application/pdf":
-                        reader = PdfReader(io.BytesIO(muro_read := murojaat.read()))
-                        content.append("Matn: " + "".join([p.extract_text() for p in reader.pages]))
-                    else:
-                        content.append(Image.open(murojaat))
-                    if izoh: content.append(f"Ko'rsatma: {izoh}")
+                    content.extend(extract_file_content(murojaat, "Asosiy hujjat"))
+                    content.extend(extract_file_content(ilova, "Ilova"))
+                    if izoh:
+                        content.append(f"Ko'rsatma: {izoh}")
                     
                     res = model.generate_content(content)
                     st.success("✅ Loyiha tayyorlandi!")
