@@ -18,9 +18,9 @@ from xml.sax.saxutils import escape
 # ============ SOZLAMALAR (shu yerni o'zgartiring) ============
 APP_NAME = "Ijtimoiy himoya ijro"
 LOGO_PATH = "logo.png"          # Ijtimoiy himoya logosi (app.py bilan bir papkaga qo'ying)
-PRIMARY = "#1F4E9C"             # Asosiy rang (logo rangiga moslab o'zgartiring)
-PRIMARY_DARK = "#143A75"
-ACCENT = "#E8F0FB"
+PRIMARY = "#689B63"             # Logo yashil rangi
+PRIMARY_DARK = "#3F6B3B"
+ACCENT = "#EAF3E8"
 
 # Inson markazining 5 ta shubasi (nomlarini shu yerga yozing)
 SHUBALAR = [
